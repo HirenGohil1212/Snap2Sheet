@@ -8,13 +8,10 @@ export async function extractTextFromImageAction(photoDataUri: string) {
   }
   
   try {
-    // Pass an empty string for `extractedText` and rely on the model's multimdodal capabilities
-    // to perform OCR directly from the image.
     const result = await enhanceOcrAccuracy({
-      extractedText: "", 
       photoDataUri,
     });
-    return { data: result.enhancedText, error: null };
+    return { data: result.structuredData, error: null };
   } catch (error) {
     console.error("Error during text extraction:", error);
     const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";

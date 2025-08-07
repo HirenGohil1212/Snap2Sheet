@@ -2,7 +2,7 @@
 
 import { useState, useRef, useTransition, ChangeEvent } from "react";
 import Image from "next/image";
-import { Upload, Download, RotateCcw, FileText, AlertCircle } from "lucide-react";
+import { Upload, Download, RotateCcw, FileText, AlertCircle, Table, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,14 +11,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { extractTextFromImageAction } from "@/app/actions";
 import { useToast } from "@/hooks/use-toast";
+import { Table as UiTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
 
 export default function Snap2SheetClient() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [extractedText, setExtractedText] = useState<string>("");
+  const [extractedData, setExtractedData] = useState<string[][]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const [editMode, setEditMode] = useState(false);
 
   const processFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -27,7 +30,7 @@ export default function Snap2SheetClient() {
     }
 
     setError(null);
-    setExtractedText("");
+    setExtractedData([]);
     
     const reader = new FileReader();
 
@@ -46,7 +49,7 @@ export default function Snap2SheetClient() {
           });
           setImagePreview(null);
         } else {
-          setExtractedText(result.data || "");
+          setExtractedData(result.data || []);
         }
       });
     };
@@ -69,11 +72,20 @@ export default function Snap2SheetClient() {
       processFile(file);
     }
   };
+  
+  const handleCellChange = (rowIndex: number, colIndex: number, value: string) => {
+    const newData = [...extractedData];
+    newData[rowIndex][colIndex] = value;
+    setExtractedData(newData);
+  };
 
   const handleExport = () => {
-    if (!extractedText) return;
+    if (!extractedData.length) return;
 
-    const csvContent = `"${extractedText.replace(/"/g, '""')}"`;
+    const csvContent = extractedData.map(row => 
+      row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
+    ).join('\n');
+
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
@@ -88,8 +100,9 @@ export default function Snap2SheetClient() {
 
   const handleReset = () => {
     setImagePreview(null);
-    setExtractedText("");
+    setExtractedData([]);
     setError(null);
+    setEditMode(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -153,7 +166,7 @@ export default function Snap2SheetClient() {
                Verification & Export
              </CardTitle>
              <CardDescription>
-                Review and edit the extracted text, then export it to CSV.
+                Review and edit the extracted table data, then export it to CSV.
              </CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -171,22 +184,44 @@ export default function Snap2SheetClient() {
               </div>
             </div>
             <div className="flex flex-col gap-4">
-              <Label htmlFor="extracted-text">Extracted Text</Label>
+              <Label htmlFor="extracted-text">Extracted Data</Label>
               {isPending ? (
                 <div className="space-y-2 rounded-md border p-4 h-full">
-                  <Skeleton className="h-4 w-4/5" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
                 </div>
               ) : (
-                <Textarea
-                  id="extracted-text"
-                  value={extractedText}
-                  onChange={(e) => setExtractedText(e.target.value)}
-                  placeholder="The extracted text will appear here..."
-                  className="h-full min-h-[250px] flex-grow resize-none text-base"
-                />
+                <div className="border rounded-md overflow-auto max-h-[300px]">
+                  <UiTable>
+                    <TableHeader>
+                      {extractedData[0] && (
+                        <TableRow>
+                          {extractedData[0].map((_, colIndex) => (
+                            <TableHead key={colIndex}>Column {colIndex + 1}</TableHead>
+                          ))}
+                        </TableRow>
+                      )}
+                    </TableHeader>
+                    <TableBody>
+                      {extractedData.map((row, rowIndex) => (
+                        <TableRow key={rowIndex}>
+                          {row.map((cell, colIndex) => (
+                            <TableCell key={colIndex}>
+                              <Input
+                                type="text"
+                                value={cell}
+                                onChange={(e) => handleCellChange(rowIndex, colIndex, e.target.value)}
+                                className="w-full"
+                              />
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </UiTable>
+                </div>
               )}
             </div>
           </CardContent>
@@ -197,7 +232,7 @@ export default function Snap2SheetClient() {
             </Button>
             <Button
               onClick={handleExport}
-              disabled={isPending || !extractedText}
+              disabled={isPending || extractedData.length === 0}
               className="bg-accent text-accent-foreground hover:bg-accent/90"
             >
               <Download className="mr-2 h-4 w-4" />
